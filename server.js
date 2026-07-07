@@ -5,65 +5,102 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // ============================================================
-// THUẬT TOÁN DỰ ĐOÁN SIÊU VIP NÂNG CAO
+// THUẬT TOÁN DỰ ĐOÁN ĐƠN GIẢN VÀ CÂN BẰNG
 // ============================================================
 
-class SieuVipPredictor {
+class SimplePredictor {
     constructor() {
-        this.version = '3.0.0';
-        this.name = 'Tài Xỉu Siêu VIP';
-        
-        // Cấu hình thuật toán
-        this.config = {
-            windows: [10, 20, 30, 50, 100],
-            markovOrders: [1, 2, 3, 4, 5],
-            patternThreshold: 4,
-            confidenceMin: 50,
-            confidenceMax: 99
-        };
+        this.version = '2.0.0';
+        this.name = 'Tài Xỉu Predictor';
     }
 
     /**
-     * Dự đoán chính
+     * Dự đoán chính với logic đơn giản và cân bằng
      */
     predict(results) {
         if (!results || results.length < 10) {
             return this._defaultPrediction();
         }
 
-        // 1. LẤY DỮ LIỆU
+        // Chuẩn bị dữ liệu
         const data = this._prepareData(results);
         
-        // 2. PHÂN TÍCH THỐNG KÊ
-        const stats = this._analyzeStatistics(data);
+        // 1. Tỉ lệ tổng thể
+        const totalRatio = data.totalTAI / data.total;
         
-        // 3. PHÂN TÍCH MARKOV CHAIN BẬC CAO
-        const markov = this._analyzeMarkovAdvanced(data);
+        // 2. Tỉ lệ 10 phiên gần nhất
+        const recent10 = data.windows[10] ? data.windows[10].ratio : 0.5;
+        const recent20 = data.windows[20] ? data.windows[20].ratio : 0.5;
+        const recent50 = data.windows[50] ? data.windows[50].ratio : 0.5;
         
-        // 4. NHẬN DIỆN PATTERN
-        const patterns = this._detectPatternsAdvanced(data);
+        // 3. Streak hiện tại
+        const streak = this._findStreak(data.results);
+        const currentSide = data.results[0]; // TAI hoặc XIU
         
-        // 5. PHÂN TÍCH CHUỖI
-        const sequence = this._analyzeSequence(data);
+        // 4. Markov bậc 1 đơn giản
+        const markovProb = this._simpleMarkov(data.results);
         
-        // 6. MACHINE LEARNING NÂNG CAO
-        const ml = this._mlAdvanced(data);
+        // 5. Tổng hợp điểm số (cân bằng, trọng số bằng nhau)
+        let score = 0;
+        let totalWeight = 0;
         
-        // 7. PHÂN TÍCH SÓNG
-        const wave = this._analyzeWave(data);
+        // Tỉ lệ tổng (trọng số 1)
+        const weightTotal = 1.0;
+        score += (totalRatio - 0.5) * 2 * weightTotal;
+        totalWeight += weightTotal;
         
-        // 8. TỔNG HỢP TẤT CẢ
-        const final = this._aggregateAll(stats, markov, patterns, sequence, ml, wave);
+        // Tỉ lệ 10 phiên (trọng số 1.2 - ưu tiên gần đây)
+        const weight10 = 1.2;
+        score += (recent10 - 0.5) * 2 * weight10;
+        totalWeight += weight10;
         
-        // 9. TÍNH ĐỘ TIN CẬY SIÊU CHÍNH XÁC
-        const confidence = this._calculateConfidenceSuper(final, data);
+        // Tỉ lệ 20 phiên (trọng số 1.0)
+        const weight20 = 1.0;
+        score += (recent20 - 0.5) * 2 * weight20;
+        totalWeight += weight20;
         
-        // 10. TẠO PATTERN MÔ TẢ CHI TIẾT
-        const patternDesc = this._generatePatternDescription(patterns, final);
+        // Tỉ lệ 50 phiên (trọng số 0.8)
+        const weight50 = 0.8;
+        score += (recent50 - 0.5) * 2 * weight50;
+        totalWeight += weight50;
+        
+        // Streak: nếu streak >= 4, có xu hướng đảo chiều (trọng số 0.5)
+        if (streak >= 4) {
+            const direction = currentSide === 'TAI' ? -1 : 1; // đảo chiều
+            const strength = Math.min(1, (streak - 3) / 3);
+            score += direction * strength * 0.5;
+            totalWeight += 0.5;
+        }
+        
+        // Markov (trọng số 0.8)
+        const markovScore = (markovProb.TAI - 0.5) * 2;
+        score += markovScore * 0.8;
+        totalWeight += 0.8;
+        
+        // Tính điểm cuối cùng
+        let finalScore = totalWeight > 0 ? score / totalWeight : 0;
+        
+        // Điều chỉnh bổ sung: nếu điểm rất lệch nhưng tỷ lệ thực tế lại ngược lại, thì giảm thiên vị
+        // Ví dụ: nếu finalScore > 0.5 nhưng totalRatio < 0.45, giảm điểm
+        if (finalScore > 0.3 && totalRatio < 0.45) {
+            finalScore = finalScore * 0.5; // giảm độ lệch
+        } else if (finalScore < -0.3 && totalRatio > 0.55) {
+            finalScore = finalScore * 0.5;
+        }
+        
+        // Quyết định cuối
+        const prediction = finalScore > 0 ? 'TAI' : 'XIU';
+        
+        // Độ tin cậy: dựa trên mức độ chênh lệch và độ dài dữ liệu
+        const confidence = Math.min(95, 50 + Math.abs(finalScore) * 30);
+        const finalConfidence = Math.round(Math.max(50, confidence));
+        
+        // Tạo mô tả pattern
+        let patternDesc = this._generatePatternDescription(streak, currentSide, prediction);
         
         return {
-            du_doan: final.prediction === 'TAI' ? 'Tài' : 'Xỉu',
-            do_tin_cay: confidence,
+            du_doan: prediction === 'TAI' ? 'Tài' : 'Xỉu',
+            do_tin_cay: finalConfidence,
             pattern: patternDesc,
             ket_qua_hien_tai: results[0] === 'TAI' ? 'Tài' : 'Xỉu',
             phien_du_doan: results[0] ? parseInt(results[0].id || 0) + 1 : 0,
@@ -74,8 +111,9 @@ class SieuVipPredictor {
                 tong_phien_phan_tich: results.length,
                 ty_le_tai: (data.totalTAI / data.total * 100).toFixed(1) + '%',
                 ty_le_xiu: (data.totalXIU / data.total * 100).toFixed(1) + '%',
-                diem_tin_cay: confidence,
-                markov_probabilities: markov.probabilities
+                diem_tin_cay: finalConfidence,
+                markov_probabilities: markovProb,
+                final_score: finalScore
             }
         };
     }
@@ -84,17 +122,18 @@ class SieuVipPredictor {
      * Chuẩn bị dữ liệu
      */
     _prepareData(results) {
-        // Chuyển đổi kết quả
-        const raw = results.map(r => r === 'TAI' ? 1 : 0);
         const total = results.length;
-        const totalTAI = results.filter(r => r === 'TAI').length;
+        const totalTAI = results.filter(r => r === 'TAI' || r.result === 'TAI').length;
         const totalXIU = total - totalTAI;
+        
+        // Chuyển đổi thành mảng kết quả thuần
+        const rawResults = results.map(r => r === 'TAI' || r.result === 'TAI' ? 'TAI' : 'XIU');
         
         // Các cửa sổ
         const windows = {};
-        this.config.windows.forEach(size => {
+        [10, 20, 50].forEach(size => {
             if (total >= size) {
-                const slice = results.slice(0, size);
+                const slice = rawResults.slice(0, size);
                 const tai = slice.filter(r => r === 'TAI').length;
                 windows[size] = {
                     tai,
@@ -105,633 +144,75 @@ class SieuVipPredictor {
         });
         
         return {
-            raw,
-            results,
+            rawResults,
+            results: rawResults,
             total,
             totalTAI,
             totalXIU,
-            windows,
-            latest: results.slice(0, 5)
+            windows
         };
     }
 
     /**
-     * Phân tích thống kê nâng cao
-     */
-    _analyzeStatistics(data) {
-        const stats = {};
-        
-        // Tần suất các cửa sổ
-        for (const [size, win] of Object.entries(data.windows)) {
-            const ratio = win.ratio;
-            const deviation = Math.abs(ratio - 0.5) * 2;
-            
-            stats[`window_${size}`] = {
-                tai: win.tai,
-                xiu: win.xiu,
-                ratio: ratio,
-                deviation: deviation,
-                trend: ratio > 0.5 ? 'TAI' : 'XIU',
-                strength: Math.min(100, deviation * 100)
-            };
-        }
-        
-        // Biến động
-        let changes = 0;
-        for (let i = 1; i < data.results.length; i++) {
-            if (data.results[i] !== data.results[i-1]) changes++;
-        }
-        stats.volatility = data.results.length > 0 ? 
-            (changes / (data.results.length - 1) * 100) : 0;
-        
-        // Xác suất
-        stats.probability = {
-            tai: data.totalTAI / data.total,
-            xiu: data.totalXIU / data.total
-        };
-        
-        return stats;
-    }
-
-    /**
-     * Phân tích Markov Chain siêu cấp (bậc 1-5)
-     */
-    _analyzeMarkovAdvanced(data) {
-        const results = data.results;
-        const markovResults = {};
-        const probabilities = {};
-        
-        for (const order of this.config.markovOrders) {
-            if (results.length <= order) continue;
-            
-            const transitions = {};
-            const states = {};
-            
-            // Xây dựng ma trận chuyển tiếp
-            for (let i = 0; i <= results.length - order - 1; i++) {
-                const state = results.slice(i, i + order).join('');
-                const next = results[i + order];
-                
-                if (!transitions[state]) {
-                    transitions[state] = { TAI: 0, XIU: 0 };
-                }
-                transitions[state][next]++;
-                states[state] = true;
-            }
-            
-            // Lấy trạng thái hiện tại
-            const currentState = results.slice(0, order).join('');
-            let prob = { TAI: 0.5, XIU: 0.5 };
-            
-            if (transitions[currentState]) {
-                const total = transitions[currentState].TAI + transitions[currentState].XIU;
-                prob = {
-                    TAI: total > 0 ? transitions[currentState].TAI / total : 0.5,
-                    XIU: total > 0 ? transitions[currentState].XIU / total : 0.5
-                };
-            } else {
-                // Nếu không có dữ liệu, tìm state gần nhất
-                let bestState = null;
-                let bestScore = -1;
-                
-                for (const [state, _] of Object.entries(transitions)) {
-                    let score = 0;
-                    for (let j = 0; j < Math.min(order, state.length); j++) {
-                        if (state[j] === results[j]) score++;
-                    }
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestState = state;
-                    }
-                }
-                
-                if (bestState && transitions[bestState]) {
-                    const total = transitions[bestState].TAI + transitions[bestState].XIU;
-                    prob = {
-                        TAI: total > 0 ? transitions[bestState].TAI / total : 0.5,
-                        XIU: total > 0 ? transitions[bestState].XIU / total : 0.5
-                    };
-                }
-            }
-            
-            // Độ tin cậy Markov
-            const confidence = Math.abs(prob.TAI - 0.5) * 2;
-            
-            markovResults[`order_${order}`] = {
-                transitions,
-                currentState,
-                probabilities: prob,
-                confidence: Math.min(100, confidence * 100)
-            };
-        }
-        
-        // Tổng hợp Markov
-        const weightedTAI = [];
-        const weightedXIU = [];
-        let totalWeight = 0;
-        
-        for (const [key, value] of Object.entries(markovResults)) {
-            const weight = value.confidence / 100;
-            weightedTAI.push(value.probabilities.TAI * weight);
-            weightedXIU.push(value.probabilities.XIU * weight);
-            totalWeight += weight;
-        }
-        
-        const avgTAI = totalWeight > 0 ? 
-            weightedTAI.reduce((a, b) => a + b, 0) / totalWeight : 0.5;
-        const avgXIU = totalWeight > 0 ? 
-            weightedXIU.reduce((a, b) => a + b, 0) / totalWeight : 0.5;
-        
-        probabilities.TAI = avgTAI;
-        probabilities.XIU = avgXIU;
-        probabilities.prediction = avgTAI > avgXIU ? 'TAI' : 'XIU';
-        probabilities.confidence = Math.abs(avgTAI - 0.5) * 2 * 100;
-        
-        return {
-            details: markovResults,
-            probabilities,
-            prediction: probabilities.prediction
-        };
-    }
-
-    /**
-     * Nhận diện Pattern siêu cấp
-     */
-    _detectPatternsAdvanced(data) {
-        const results = data.results;
-        const patterns = [];
-        
-        // 1. Bệt (Streak) - nhiều cấp độ
-        let streak = 1;
-        let streakType = results[0] || 'TAI';
-        for (let i = 1; i < results.length; i++) {
-            if (results[i] === results[0]) streak++;
-            else break;
-        }
-        
-        if (streak >= 3) {
-            const level = streak >= 7 ? 'Cực mạnh' : 
-                         streak >= 5 ? 'Mạnh' : 'Trung bình';
-            patterns.push({
-                type: 'STREAK',
-                name: `Bệt ${streak} phiên ${streakType === 'TAI' ? 'Tài' : 'Xỉu'}`,
-                value: streakType,
-                length: streak,
-                confidence: Math.min(95, 60 + streak * 5),
-                level: level
-            });
-        }
-        
-        // 2. Cầu 1-1 (Alternating)
-        let alt = true;
-        let altLength = 0;
-        for (let i = 1; i < Math.min(10, results.length); i++) {
-            if (results[i] === results[i-1]) {
-                alt = false;
-                break;
-            }
-            altLength++;
-        }
-        
-        if (alt && altLength >= 3) {
-            patterns.push({
-                type: 'ALTERNATING',
-                name: `Cầu 1-1 (${altLength+1} phiên)`,
-                value: results[0] === 'TAI' ? 'XIU' : 'TAI',
-                length: altLength + 1,
-                confidence: Math.min(90, 70 + altLength * 2)
-            });
-        }
-        
-        // 3. Cầu 2-2
-        if (results.length >= 4) {
-            const last4 = results.slice(0, 4);
-            if (last4[0] === last4[1] && last4[2] === last4[3] && last4[0] !== last4[2]) {
-                patterns.push({
-                    type: 'DOUBLE_ALT',
-                    name: 'Cầu 2-2',
-                    value: last4[2],
-                    length: 4,
-                    confidence: 80
-                });
-            }
-        }
-        
-        // 4. Cầu 3-1
-        if (results.length >= 4) {
-            const last4 = results.slice(0, 4);
-            const counts = { TAI: 0, XIU: 0 };
-            last4.forEach(r => counts[r]++);
-            
-            if (counts.TAI === 3 && counts.XIU === 1) {
-                patterns.push({
-                    type: 'THREE_ONE',
-                    name: 'Cầu 3-1 Tài',
-                    value: 'XIU',
-                    length: 4,
-                    confidence: 75
-                });
-            } else if (counts.XIU === 3 && counts.TAI === 1) {
-                patterns.push({
-                    type: 'THREE_ONE',
-                    name: 'Cầu 3-1 Xỉu',
-                    value: 'TAI',
-                    length: 4,
-                    confidence: 75
-                });
-            }
-        }
-        
-        // 5. Cầu 3-2
-        if (results.length >= 5) {
-            const last5 = results.slice(0, 5);
-            const counts = { TAI: 0, XIU: 0 };
-            last5.forEach(r => counts[r]++);
-            
-            if (counts.TAI === 3 && counts.XIU === 2) {
-                patterns.push({
-                    type: 'THREE_TWO',
-                    name: 'Cầu 3-2 Tài',
-                    value: 'TAI',
-                    length: 5,
-                    confidence: 70
-                });
-            } else if (counts.XIU === 3 && counts.TAI === 2) {
-                patterns.push({
-                    type: 'THREE_TWO',
-                    name: 'Cầu 3-2 Xỉu',
-                    value: 'XIU',
-                    length: 5,
-                    confidence: 70
-                });
-            }
-        }
-        
-        // 6. Pattern đặc biệt: Bệt Rồng đảo chiều
-        if (streak >= 6) {
-            patterns.push({
-                type: 'DRAGON_BREAK',
-                name: `Bẻ Bệt Rồng (${streak} phiên)`,
-                value: streakType === 'TAI' ? 'XIU' : 'TAI',
-                length: streak,
-                confidence: 90
-            });
-        }
-        
-        // 7. Sắp xếp theo độ tin cậy
-        patterns.sort((a, b) => b.confidence - a.confidence);
-        
-        return patterns;
-    }
-
-    /**
-     * Phân tích chuỗi nâng cao
-     */
-    _analyzeSequence(data) {
-        const results = data.results;
-        const sequence = [];
-        
-        // Chuyển đổi sang số
-        const nums = results.map(r => r === 'TAI' ? 1 : -1);
-        
-        // 1. Xu hướng dài hạn
-        const trend = nums.reduce((a, b) => a + b, 0) / nums.length;
-        
-        // 2. Động lượng
-        let momentum = 0;
-        for (let i = 0; i < Math.min(5, nums.length); i++) {
-            momentum += nums[i] * (5 - i);
-        }
-        momentum = momentum / 15;
-        
-        // 3. Biến động
-        const volatility = nums.reduce((a, b) => a + Math.abs(b), 0) / nums.length;
-        
-        // 4. Chu kỳ
-        let cycles = [];
-        for (let i = 1; i < Math.min(10, nums.length); i++) {
-            if (nums[i] !== nums[i-1]) cycles.push(i);
-        }
-        
-        return {
-            trend,
-            momentum,
-            volatility,
-            cycles,
-            prediction: trend + momentum * 0.5 > 0 ? 'TAI' : 'XIU',
-            confidence: Math.min(90, 50 + Math.abs(trend + momentum * 0.5) * 50)
-        };
-    }
-
-    /**
-     * Machine Learning nâng cao
-     */
-    _mlAdvanced(data) {
-        const results = data.results;
-        const nums = results.map(r => r === 'TAI' ? 1 : -1);
-        
-        // Feature extraction
-        const features = {
-            // 1. Tỉ lệ 10 phiên
-            ratio10: data.windows[10] ? data.windows[10].ratio : 0.5,
-            
-            // 2. Tỉ lệ 20 phiên
-            ratio20: data.windows[20] ? data.windows[20].ratio : 0.5,
-            
-            // 3. Tỉ lệ 50 phiên
-            ratio50: data.windows[50] ? data.windows[50].ratio : 0.5,
-            
-            // 4. Độ dài streak hiện tại
-            streak: this._findStreak(results),
-            
-            // 5. Số lần đảo chiều
-            reversals: 0
-        };
-        
-        for (let i = 1; i < results.length; i++) {
-            if (results[i] !== results[i-1]) features.reversals++;
-        }
-        
-        // Simple Neural Network (Perceptron)
-        const weights = {
-            ratio10: 0.3,
-            ratio20: 0.2,
-            ratio50: 0.15,
-            streak: -0.25, // Streak dài -> đảo chiều
-            reversals: 0.1
-        };
-        
-        let score = 0;
-        score += (features.ratio10 - 0.5) * 2 * weights.ratio10;
-        score += (features.ratio20 - 0.5) * 2 * weights.ratio20;
-        score += (features.ratio50 - 0.5) * 2 * weights.ratio50;
-        
-        // Streak effect: streak càng dài, càng có xu hướng đảo chiều
-        if (features.streak >= 4) {
-            score -= (features.streak - 3) * weights.streak;
-        }
-        
-        // Reversals: nhiều đảo chiều -> ít biến động
-        const reversalRatio = features.reversals / results.length;
-        if (reversalRatio > 0.3) {
-            score -= (reversalRatio - 0.3) * 0.2;
-        }
-        
-        // Decision
-        const prediction = score > 0 ? 'TAI' : 'XIU';
-        const confidence = Math.min(85, 50 + Math.abs(score) * 20);
-        
-        return {
-            prediction,
-            confidence,
-            score,
-            features
-        };
-    }
-
-    /**
-     * Phân tích sóng (Wave Analysis)
-     */
-    _analyzeWave(data) {
-        const results = data.results;
-        const nums = results.map(r => r === 'TAI' ? 1 : -1);
-        
-        // Tìm sóng tăng/giảm
-        const waves = [];
-        let current = nums[0];
-        let waveLength = 1;
-        
-        for (let i = 1; i < nums.length; i++) {
-            if (nums[i] === current) {
-                waveLength++;
-            } else {
-                waves.push({
-                    direction: current === 1 ? 'TAI' : 'XIU',
-                    length: waveLength
-                });
-                current = nums[i];
-                waveLength = 1;
-            }
-        }
-        waves.push({
-            direction: current === 1 ? 'TAI' : 'XIU',
-            length: waveLength
-        });
-        
-        // Phân tích sóng
-        const taiWaves = waves.filter(w => w.direction === 'TAI');
-        const xiuWaves = waves.filter(w => w.direction === 'XIU');
-        
-        const avgTaiWave = taiWaves.length > 0 ? 
-            taiWaves.reduce((a, b) => a + b.length, 0) / taiWaves.length : 0;
-        const avgXiuWave = xiuWaves.length > 0 ? 
-            xiuWaves.reduce((a, b) => a + b.length, 0) / xiuWaves.length : 0;
-        
-        // Dự đoán dựa trên sóng
-        const currentWave = waves[0] || { direction: 'TAI', length: 1 };
-        let prediction = 'TAI';
-        
-        if (currentWave.length >= 4) {
-            // Sóng dài -> đảo chiều
-            prediction = currentWave.direction === 'TAI' ? 'XIU' : 'TAI';
-        } else if (avgTaiWave > avgXiuWave + 0.5) {
-            prediction = 'TAI';
-        } else if (avgXiuWave > avgTaiWave + 0.5) {
-            prediction = 'XIU';
-        } else {
-            // Cân bằng
-            prediction = currentWave.direction === 'TAI' ? 'XIU' : 'TAI';
-        }
-        
-        return {
-            prediction,
-            waves,
-            avgTaiWave,
-            avgXiuWave,
-            currentWave,
-            confidence: 50 + Math.abs(avgTaiWave - avgXiuWave) * 10
-        };
-    }
-
-    /**
-     * Tìm độ dài streak
+     * Tìm độ dài streak hiện tại
      */
     _findStreak(results) {
+        if (results.length === 0) return 0;
         let streak = 1;
+        const first = results[0];
         for (let i = 1; i < results.length; i++) {
-            if (results[i] === results[0]) streak++;
+            if (results[i] === first) streak++;
             else break;
         }
         return streak;
     }
 
     /**
-     * Tổng hợp tất cả các phương pháp
+     * Markov bậc 1 đơn giản
      */
-    _aggregateAll(stats, markov, patterns, sequence, ml, wave) {
-        // Hệ thống điểm số
-        let score = 0;
-        let totalWeight = 0;
-        let predictions = [];
-        
-        // 1. Thống kê (weight: 1.5)
-        const statScore = stats.window_10 ? 
-            (stats.window_10.ratio > 0.5 ? 1 : -1) : 0;
-        const statWeight = stats.window_10 ? 
-            Math.abs(stats.window_10.ratio - 0.5) * 3 + 0.5 : 0.5;
-        score += statScore * statWeight * 1.5;
-        totalWeight += 1.5;
-        predictions.push({
-            method: 'Thống kê',
-            prediction: statScore > 0 ? 'TAI' : 'XIU',
-            weight: statWeight
-        });
-        
-        // 2. Markov (weight: 2.5)
-        const markovScore = markov.probabilities.TAI > 0.5 ? 1 : -1;
-        const markovWeight = markov.probabilities.confidence / 100 * 2.5;
-        score += markovScore * markovWeight;
-        totalWeight += 2.5;
-        predictions.push({
-            method: 'Markov',
-            prediction: markov.probabilities.TAI > 0.5 ? 'TAI' : 'XIU',
-            weight: markovWeight
-        });
-        
-        // 3. Pattern (weight: 2.0)
-        if (patterns.length > 0) {
-            const bestPattern = patterns.reduce((a, b) => 
-                a.confidence > b.confidence ? a : b
-            );
-            const patternScore = bestPattern.value === 'TAI' ? 1 : -1;
-            const patternWeight = bestPattern.confidence / 100 * 2.0;
-            score += patternScore * patternWeight;
-            totalWeight += 2.0;
-            predictions.push({
-                method: `Pattern (${bestPattern.name})`,
-                prediction: bestPattern.value,
-                weight: patternWeight
-            });
+    _simpleMarkov(results) {
+        if (results.length < 2) {
+            return { TAI: 0.5, XIU: 0.5 };
         }
-        
-        // 4. Sequence (weight: 1.5)
-        const seqScore = sequence.prediction === 'TAI' ? 1 : -1;
-        const seqWeight = sequence.confidence / 100 * 1.5;
-        score += seqScore * seqWeight;
-        totalWeight += 1.5;
-        predictions.push({
-            method: 'Chuỗi',
-            prediction: sequence.prediction,
-            weight: seqWeight
-        });
-        
-        // 5. ML (weight: 1.0)
-        const mlScore = ml.prediction === 'TAI' ? 1 : -1;
-        const mlWeight = ml.confidence / 100 * 1.0;
-        score += mlScore * mlWeight;
-        totalWeight += 1.0;
-        predictions.push({
-            method: 'ML',
-            prediction: ml.prediction,
-            weight: mlWeight
-        });
-        
-        // 6. Wave (weight: 1.5)
-        const waveScore = wave.prediction === 'TAI' ? 1 : -1;
-        const waveWeight = wave.confidence / 100 * 1.5;
-        score += waveScore * waveWeight;
-        totalWeight += 1.5;
-        predictions.push({
-            method: 'Sóng',
-            prediction: wave.prediction,
-            weight: waveWeight
-        });
-        
-        // Tổng hợp
-        const finalScore = totalWeight > 0 ? score / totalWeight : 0;
-        const prediction = finalScore > 0 ? 'TAI' : 'XIU';
-        const confidence = Math.min(98, 50 + Math.abs(finalScore) * 25);
-        
-        return {
-            prediction,
-            confidence,
-            score: finalScore,
-            predictions,
-            details: {
-                stats,
-                markov,
-                patterns,
-                sequence,
-                ml,
-                wave
+        let taiToTai = 0, taiToXiu = 0, xiuToTai = 0, xiuToXiu = 0;
+        for (let i = 0; i < results.length - 1; i++) {
+            const current = results[i];
+            const next = results[i+1];
+            if (current === 'TAI') {
+                if (next === 'TAI') taiToTai++;
+                else taiToXiu++;
+            } else {
+                if (next === 'TAI') xiuToTai++;
+                else xiuToXiu++;
             }
-        };
+        }
+        const totalTai = taiToTai + taiToXiu;
+        const totalXiu = xiuToTai + xiuToXiu;
+        const probTaiFromTai = totalTai > 0 ? taiToTai / totalTai : 0.5;
+        const probTaiFromXiu = totalXiu > 0 ? xiuToTai / totalXiu : 0.5;
+        
+        // Trạng thái hiện tại
+        const current = results[0];
+        let taiProb = 0.5;
+        if (current === 'TAI') {
+            taiProb = probTaiFromTai;
+        } else {
+            taiProb = probTaiFromXiu;
+        }
+        return { TAI: taiProb, XIU: 1 - taiProb };
     }
 
     /**
-     * Tính độ tin cậy siêu chính xác
+     * Tạo mô tả pattern
      */
-    _calculateConfidenceSuper(final, data) {
-        let confidence = final.confidence;
-        
-        // Yếu tố 1: Số lượng dữ liệu
-        const dataFactor = Math.min(15, data.total / 10);
-        confidence += dataFactor;
-        
-        // Yếu tố 2: Đồng thuận giữa các phương pháp
-        const predictions = final.predictions;
-        const taiCount = predictions.filter(p => p.prediction === 'TAI').length;
-        const xiuCount = predictions.length - taiCount;
-        const consensus = Math.abs(taiCount - xiuCount) / predictions.length;
-        confidence += consensus * 10;
-        
-        // Yếu tố 3: Độ mạnh của pattern
-        const patterns = final.details.patterns;
-        if (patterns.length > 0) {
-            const bestPattern = patterns[0];
-            confidence += bestPattern.confidence / 20;
+    _generatePatternDescription(streak, currentSide, prediction) {
+        if (streak >= 4) {
+            return `Bệt ${streak} phiên ${currentSide === 'TAI' ? 'Tài' : 'Xỉu'}, dự đoán đảo chiều`;
+        } else if (streak >= 2) {
+            return `Đang có ${streak} phiên ${currentSide === 'TAI' ? 'Tài' : 'Xỉu'}`;
+        } else {
+            return `Xu hướng ngắn hạn nghiêng về ${prediction === 'TAI' ? 'Tài' : 'Xỉu'}`;
         }
-        
-        // Yếu tố 4: Biến động
-        const volatility = final.details.stats.volatility || 50;
-        if (volatility < 30) {
-            // Ít biến động -> dễ dự đoán hơn
-            confidence += 5;
-        } else if (volatility > 70) {
-            // Nhiều biến động -> khó dự đoán hơn
-            confidence -= 5;
-        }
-        
-        // Yếu tố 5: Streak
-        const streak = this._findStreak(data.results);
-        if (streak >= 6) confidence += 5;
-        else if (streak >= 4) confidence += 3;
-        
-        // Giới hạn
-        return Math.round(Math.min(this.config.confidenceMax, 
-                                  Math.max(this.config.confidenceMin, confidence)));
-    }
-
-    /**
-     * Tạo mô tả pattern chi tiết
-     */
-    _generatePatternDescription(patterns, final) {
-        if (patterns.length === 0) {
-            return final.prediction === 'TAI' ? 'Tài - Xu hướng tăng' : 'Xỉu - Xu hướng giảm';
-        }
-        
-        // Lấy pattern tốt nhất
-        const best = patterns[0];
-        const others = patterns.slice(1, 3);
-        
-        let desc = '';
-        desc += best.name;
-        
-        if (others.length > 0) {
-            desc += ' + ' + others.map(p => p.name).join(', ');
-        }
-        
-        return desc;
     }
 
     /**
@@ -759,22 +240,18 @@ class SieuVipPredictor {
 }
 
 // ============================================================
-// SERVER API
+// SERVER API (giữ nguyên như cũ)
 // ============================================================
 
-const predictor = new SieuVipPredictor();
+const predictor = new SimplePredictor();
 
-// Cache
 let cache = {
     taixiu: null,
     taixiumd5: null,
     timestamp: 0,
-    ttl: 3000 // 3 giây
+    ttl: 3000
 };
 
-/**
- * Lấy dự đoán
- */
 async function getPrediction(apiUrl, cacheKey) {
     const now = Date.now();
     if (cache[cacheKey] && (now - cache.timestamp < cache.ttl)) {
@@ -794,20 +271,13 @@ async function getPrediction(apiUrl, cacheKey) {
             throw new Error('Không có dữ liệu');
         }
 
-        // Lấy kết quả
         const list = data.list;
-        const results = list.map(item => item.resultTruyenThong);
-        
-        // Thêm id vào kết quả để lấy phiên
-        const enhancedResults = list.map(item => ({
+        const results = list.map(item => ({
             result: item.resultTruyenThong,
             id: item.id
         }));
 
-        // Dự đoán
-        const prediction = predictor.predict(enhancedResults);
-        
-        // Cache
+        const prediction = predictor.predict(results);
         cache[cacheKey] = prediction;
         cache.timestamp = now;
 
@@ -821,20 +291,12 @@ async function getPrediction(apiUrl, cacheKey) {
             pattern: 'Lỗi dữ liệu',
             phien_du_doan: 0,
             phien_hien_tai: 0,
-            chi_tiet: {
-                error: error.message
-            }
+            chi_tiet: { error: error.message }
         };
     }
 }
 
-// ============================================================
-// ENDPOINTS
-// ============================================================
-
-/**
- * Dự đoán Tài Xỉu
- */
+// Endpoints (giữ nguyên)
 app.get('/dudoan/taixiu', async (req, res) => {
     try {
         const result = await getPrediction(
@@ -847,9 +309,6 @@ app.get('/dudoan/taixiu', async (req, res) => {
     }
 });
 
-/**
- * Dự đoán Tài Xỉu MD5
- */
 app.get('/dudoan/taixiumd5', async (req, res) => {
     try {
         const result = await getPrediction(
@@ -862,9 +321,6 @@ app.get('/dudoan/taixiumd5', async (req, res) => {
     }
 });
 
-/**
- * Thống kê chi tiết
- */
 app.get('/dudoan/thongke', async (req, res) => {
     try {
         const apis = [
@@ -904,9 +360,6 @@ app.get('/dudoan/thongke', async (req, res) => {
     }
 });
 
-/**
- * Health check
- */
 app.get('/health', (req, res) => {
     res.json({
         status: 'online',
@@ -922,32 +375,23 @@ app.get('/health', (req, res) => {
     });
 });
 
-/**
- * Trang chủ
- */
 app.get('/', (req, res) => {
     res.json({
         name: predictor.name,
         version: predictor.version,
-        description: 'API dự đoán Tài Xỉu siêu chính xác với thuật toán Markov nâng cao',
+        description: 'API dự đoán Tài Xỉu với thuật toán đơn giản, cân bằng',
         endpoints: {
             predict_tai_xiu: '/dudoan/taixiu',
             predict_tai_xiu_md5: '/dudoan/taixiumd5',
             statistics: '/dudoan/thongke',
             health: '/health'
-        },
-        author: 'Siêu VIP Predictor'
+        }
     });
 });
 
-// ============================================================
-// KHỞI ĐỘNG SERVER
-// ============================================================
-
 app.listen(PORT, () => {
     console.log('╔══════════════════════════════════════════════════╗');
-    console.log('║   🎲 TÀI XỈU SIÊU VIP v3.0                      ║');
-    console.log('║   Thuật toán Markov + ML + Pattern Analysis     ║');
+    console.log('║   🎲 TÀI XỈU PREDICTOR v2.0 (Đơn giản & Cân bằng) ║');
     console.log('╚══════════════════════════════════════════════════╝');
     console.log(`📡 Server: http://localhost:${PORT}`);
     console.log('📊 Endpoints:');
